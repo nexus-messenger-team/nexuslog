@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Проверка формата коммитов Nexus.
+# Обычные ветки: номер задачи берётся из имени и дописывается в заголовок.
+# NOTASK_<описание>: номер задачи не требуется и не извлекается из ветки.
+# Тип, строчная буква в начале описания и длина до 80 символов проверяются всегда.
+
+msg_file="$1"
+header=$(head -n1 "$msg_file")
+
+# Сохраняем существующие исключения для служебных сообщений Git.
+[[ "$header" =~ ^(Merge|Revert|fixup!|squash!) ]] && exit 0
+
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --abbrev-ref HEAD)
+subject_re='^(feat|fix|refactor|test|chore|docs|ci|perf)(\([a-z0-9-]+\))?!?: [^A-Z].*'
+
+if [[ "$branch" =~ ^NOTASK_.+$ ]]; then
+  pattern="${subject_re}$"
+  example='chore(git): allow branches without an issue'
+else
+  # GitHub issue в начале ветки или сразу после префикса.
+  task=$(grep -oE '(^|/)[0-9]+(-|$)' <<<"$branch" | head -n1 | grep -oE '[0-9]+')
+  [[ -n "$task" ]] && task="#$task"
+  # Поддержка старого формата B-1 / F-2.
+  [[ -z "$task" ]] && task=$(grep -oE '[BF]-[0-9]+' <<<"$branch" | head -n1)
+
+  key_re='\((#[0-9]+|[BF]-[0-9]+)\)$'
+  if [[ ! "$header" =~ $key_re && -n "$task" ]]; then
+    header="$header ($task)"
+    { echo "$header"; tail -n +2 "$msg_file"; } > "$msg_file.tmp" && mv "$msg_file.tmp" "$msg_file"
+  fi
+
+  pattern="${subject_re} ${key_re}"
+  example='feat(health): add liveness probe (#4)'
+fi
+
+if [[ ! "$header" =~ $pattern ]]; then
+  echo "✖ Неверный заголовок коммита: $header"
+  echo "  Нужно так: $example"
+  echo "  Для работы без issue используй ветку NOTASK_<описание>"
+  exit 1
+fi
+
+if (( ${#header} > 80 )); then
+  echo "✖ Заголовок длиннее 80 символов (${#header})"
+  exit 1
+fi
