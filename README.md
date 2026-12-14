@@ -19,5 +19,3 @@ go install ./cmd/nexuslog
 git config --local core.hooksPath .githooks
 make check
 ```
-
-Ветки задач называем по номеру, например `1-cli-scaffold`. Если задачи нет, используем `NOTASK_<описание>`. Коммит пишем как `feat(cli): add version flag`. Хук добавит `(#1)` из имени ветки. Заголовок вместе с номером должен быть не длиннее 80 символов.
